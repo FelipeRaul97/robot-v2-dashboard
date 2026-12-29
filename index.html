@@ -76,9 +76,10 @@
 <main id="main"></main>
 <div id="tip"></div>
 <script src="estado.js"></script>
+<script src="lectura15.js"></script>
 <script>
 const E = window.ESTADO || null;
-const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["componentes","Componentes"],["reparto","Reparto (sombra)"],["funding","Funding (sombra)"],["exploracion","Exploración"],["contexto","Contexto"],
+const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["componentes","Componentes"],["reparto","Reparto (sombra)"],["funding","Funding (sombra)"],["quince","15 min (sombra)"],["exploracion","Exploración"],["contexto","Contexto"],
   ["control","Control"],["oraculo","Oráculo"],["sistema","Sistema"],["v1","Versión 1"]];
 const $ = (s, r=document) => r.querySelector(s);
 const fmt = (v, d=2, signo=true) => v==null||!isFinite(v) ? "—" : (signo && v>0 ? "+" : "") + Number(v).toLocaleString("es", {minimumFractionDigits:d, maximumFractionDigits:d});
@@ -262,6 +263,39 @@ const VISTA = {
       + card(`Posiciones cerradas (${ce.length})`, "", tabla(cols.concat([["cerrada",p=>fecha(p.cerrada_ts)]], val), ce))
       + card("Monedas que más pagan ahora", "Media de los últimos 21 cobros. Se abre por encima de 0,01 % y se cierra en 0 o menos.", tabla([["moneda",m=>m[0],"izq"],["funding medio",m=>pc(m[1],4)]], F.medias));
     GRAF.funding = [()=>curvas("g-fund", [{nombre:"resultado", color:"var(--s1)", datos:F.serie}], 220, "%", 2)];
+  },
+  quince(){
+    const L = window.L15, el = $("#v-quince");
+    if(!L){ el.innerHTML = card("Lectura cada 15 minutos", "", `<div class="vacio">sin lecturas todavía</div>`); return; }
+    const pc = (v,d=0) => v==null ? "—" : fmt(100*v,d,false)+" %", min = k => ":"+15*k, V = L.vigia, S = L.salud, z = V.serie.length ? V.serie[V.serie.length-1] : null;
+    const viejo = Math.round((Date.now()-L.generado)/60000), cierre = L.t==null ? null : L.t+3600000;
+    const fam = f => f.fam.replace(/_/g," "), prob = f => f.p==null ? "—" : `<b>${pc(f.p)}</b>`;
+    const colsN = [["moneda",f=>f.sym,"izq"],["familia",fam,"izq"],["dirección",f=>dir(f.s),"izq"],["P% de llegar al cierre",prob],["giro",f=>f.giro===3?"confirmado":"falta 1 vela"],
+      ["señal",f=>f.nueva===1?"nueva":f.nueva===0?"ya venía":"—"],["robot",f=>f.ocupada?"ya tiene trade":"libre"],["precio",f=>fmt(f.px,f.px<1?5:3,false)]];
+    const colsR = [["vela de 1 h",f=>fecha(f.t)],["vista a",f=>min(f.k)],["moneda",f=>f.sym,"izq"],["familia",fam,"izq"],["dirección",f=>dir(f.s),"izq"],["P%",prob],["señal",f=>f.nueva===1?"nueva":f.nueva===0?"ya venía":"—"],
+      ["al cierre",f=>f.cierre?"✓ se confirmó":"✗ se deshizo","izq"],["una vela después",f=>f.firme==null?"pendiente":f.firme?"✓ firme":"✗ no","izq"]];
+    const B = L.brier, H = L.por_minuto, a = V.v60, b = V.v15;
+    el.innerHTML = card("Sombra: esto no abre ni cierra ningún trade", `Lee el mercado al terminar cada cuarto de hora. Última lectura ${fecha(L.generado)}${viejo>20?` <b>· ⚠ hace ${viejo>120?Math.round(viejo/60)+" h":viejo+" min"}</b>`:""}. La P% dice si el patrón llega formado al cierre de la hora, no si el trade gana.`,
+      `<div class="kpis">
+        ${kpi("patrones formándose", L.ahora.length, L.t==null?"":`vela de las ${fecha(L.t).slice(6)} vista a ${min(L.k)} · cierra ${fecha(cierre).slice(6)}`)}
+        ${kpi("altcoins, última hora", z?fmt(z[1],1)+"σ":"—", "el vigía salta a +3σ")}
+        ${kpi("piques del vigía", `${V.piques.length} / ${V.piques60.length}`, "mirando cada 15 min / cada hora")}
+        ${kpi("lecturas hechas", pc(S.lecturas/S.esperadas), `${S.lecturas} de ${S.esperadas} desde ${fecha(L.inicio)} · ${fmt(S.segundos,0,false)} s cada una`)}</div>`)
+      + card(`Formándose ahora (${L.ahora.length})`, "Giro: el robot necesita un máximo o mínimo reciente; «falta 1 vela» significa que la hora siguiente todavía puede romperlo.", tabla(colsN, L.ahora))
+      + card("¿Cuántas se confirman?", "Solo señales nuevas (que no venían de la hora anterior). Histórico: 2023-26.",
+          tabla([["vista a",m=>min(m.k)],["señales",m=>m.n],["P% media",m=>pc(m.p_media)],["se confirmaron",m=>`<b>${pc(m.conf)}</b>`],["histórico",m=>`${pc(m.hist[0])} ±${fmt(100*m.hist[1],0,false)}`],["firmes",m=>m.n_firme?`${pc(m.firme)} de ${m.n_firme}`:"—"],["del cierre, ya se veían",m=>m.al_cierre?`${m.vistas} de ${m.al_cierre}`:"—"]], H))
+      + card("¿Acierta la P%?", "Si la P% es buena, «se confirmaron» se parece a «P% media» en cada tramo.",
+          tabla([["P% entre",t=>`${pc(t.de)} y ${pc(t.a)}`],["señales",t=>t.n],["P% media",t=>pc(t.p)],["se confirmaron",t=>`<b>${pc(t.conf)}</b>`]], L.tramos)
+          + (B?`<p class="nota">Error de la P% (menos es mejor): ${fmt(B.montecarlo,3,false)} con Montecarlo, ${fmt(B.tasa,3,false)} usando siempre la tasa media (${B.n} señales).</p>`:""))
+      + card("Por familia", "Señales nuevas ya resueltas, contando cada vez que se vieron.", tabla([["familia",fam,"izq"],["vistas",f=>f.n],["P% media",f=>pc(f.p)],["se confirmaron",f=>`<b>${pc(f.conf)}</b>`]], L.familias))
+      + card("Vigía: cada 15 minutos contra cada hora", "Los mismos SHORT de v2, por velas y netos de coste. Solo cuentan los ya cerrados en las dos columnas.",
+          tabla([["",x=>x[0],"izq"],["cada hora (v2)",x=>x[1]],["cada 15 min",x=>x[2]]], [["trades",a.n,b.n],["R",fmt(a.R,2),fmt(b.R,2)],["caída máxima (R)",fmt(a.caida,2),fmt(b.caida,2)],["eficiencia",fmt(a.eficiencia,1,false),fmt(b.eficiencia,1,false)]])
+          + `<p class="nota">${V.n_short} SHORT seguidos, ${V.n_cerrados} cerrados en las dos. Con el precio leído en el momento, en vez del cierre de la vela, cada 15 min da ${fmt(V.leido,2)} R.</p>`)
+      + card("Altcoins en la última hora, cada 15 minutos", "En desvíos (σ). Por encima de la línea, el vigía cerraría todos los SHORT.", `<div class="grafico" id="g-quince"></div>`)
+      + card(`Trades que terminan distinto (${V.distintos.length})`, "", tabla([["moneda",r=>r.sym,"izq"],["familia",r=>r.candidata.split("|")[0].replace(/_/g," "),"izq"],["cada hora",r=>r.R60==null?"abierto":`${fmt(r.R60,2)} R · ${r.m60}`],["cada 15 min",r=>r.R15==null?"abierto":`${fmt(r.R15,2)} R · ${r.m15}`],["cierre 15 min",r=>fecha(r.ts15)]], V.distintos))
+      + card(`Señales ya resueltas (últimas ${L.resueltas.length})`, "", tabla(colsR, L.resueltas))
+      + (S.alertas.length ? card("Avisos del lector", "", tabla([["hora",x=>fecha(x.ts)],["tipo",x=>x.tipo,"izq"],["detalle",x=>x.detalle.slice(0,220).replace(/</g,"&lt;"),"izq"]], S.alertas)) : "");
+    GRAF.quince = [()=>horaria("g-quince", V.serie, 3, "3σ", "σ")];
   },
   exploracion(){
     const X = E.exploracion, el = $("#v-exploracion");
