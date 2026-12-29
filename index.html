@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ROBOT_V2 · dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --surface-2: #202020; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --s1: #338ced; --s2: #e76624;              /* v2 / control: ranuras 1-2 de la paleta validada (oscuro) */
+    --pos: #338ced; --neg: #eb6263;            /* polaridad */
+    --long: #00a888; --short: #9887ef;          /* dirección */
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(11,11,11,0.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--border); }
+  .barra-sup { max-width: 1400px; margin: 0 auto; padding: 14px 24px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+  .barra-sup h1 { margin: 0; font-size: 19px; letter-spacing: .3px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .meta { color: var(--ink-2); font-size: 12.5px; }
+  nav { max-width: 1400px; margin: 0 auto; padding: 10px 24px 0; display: flex; gap: 4px; overflow-x: auto; }
+  nav button { background: none; border: 0; color: var(--ink-2); font: inherit; font-weight: 600; padding: 9px 14px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  nav button:hover { color: var(--ink); }
+  main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+  .vista { display: none; } .vista.activa { display: grid; gap: 18px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+  .card h2 { margin: 0; font-size: 14.5px; font-weight: 650; }
+  .card .sub { color: var(--ink-2); font-size: 12.5px; margin: 3px 0 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .kpi .l { color: var(--ink-2); font-size: 12px; }
+  .kpi .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .d { color: var(--ink-2); font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi.hero { grid-column: span 2; } .kpi.hero .v { font-size: 30px; }
+  .grafico { position: relative; width: 100%; }
+  .grafico svg { display: block; width: 100%; overflow: visible; }
+  .grafico text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .vacio { color: var(--ink-2); padding: 28px 0; text-align: center; }
+  #tip { position: fixed; pointer-events: none; z-index: 20; background: #262626; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; box-shadow: 0 6px 24px rgba(0,0,0,.5); display: none; }
+  #tip .t { color: var(--ink-2); }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+  th { color: var(--ink-2); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--surface); }
+  td.izq, th.izq { text-align: left; }
+  tbody tr:hover td { background: var(--surface-2); }
+  .tabla-cont { overflow: auto; max-height: 560px; }
+  .dir { display: inline-flex; align-items: center; gap: 6px; } .dir i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; background: var(--surface-2); border: 1px solid var(--border); margin-right: 4px; }
+  .estado { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; }
+  .estado i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .nota { color: var(--ink-2); font-size: 12.5px; }
+  details summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; margin-top: 8px; }
+  a { color: var(--s1); }
+</style>
+</head>
+<body>
+<header>
+  <div class="barra-sup">
+    <h1>ROBOT_V2</h1>
+    <span class="chip" id="chip-modo"></span>
+    <span class="chip" id="chip-semaforo"></span>
+    <span class="meta" id="meta-gen"></span>
+  </div>
+  <nav role="tablist" id="nav"></nav>
+</header>
+<main id="main"></main>
+<div id="tip"></div>
+<script src="estado.js"></script>
+<script>
+const E = window.ESTADO || null;
+const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["componentes","Componentes"],["contexto","Contexto"],
+  ["control","Control"],["oraculo","Oráculo"],["sistema","Sistema"],["v1","Versión 1"]];
+const $ = (s, r=document) => r.querySelector(s);
+const fmt = (v, d=2, signo=true) => v==null||!isFinite(v) ? "—" : (signo && v>0 ? "+" : "") + Number(v).toLocaleString("es", {minimumFractionDigits:d, maximumFractionDigits:d});
+const fecha = ms => ms==null ? "—" : new Date(ms).toISOString().slice(5,16).replace("T"," ") + "Z";
+const dia = ms => new Date(ms).toISOString().slice(0,10);
+const dir = s => `<span class="dir"><i style="background:var(${s>0?"--long":"--short"})"></i>${s>0?"LONG":"SHORT"}</span>`;
+const SEM = {verde:["var(--good)","verde · cumple"], rojo:["var(--critical)","rojo · no cumple"], midiendo:["var(--warning)","midiendo"]};
+const NOMBRE = {portero:"Portero", riesgo:"Riesgo", vigia:"Vigía", salidas:"Salidas", oraculo:"Oráculo"};
+const tip = $("#tip");
+function muestraTip(ev, html){ tip.innerHTML = html; tip.style.display="block";
+  const x = Math.min(ev.clientX+14, innerWidth-tip.offsetWidth-8); tip.style.left=x+"px"; tip.style.top=(ev.clientY+14)+"px"; }
+function ocultaTip(){ tip.style.display="none"; }
+
+function card(titulo, sub, cuerpo){ return `<div class="card"><h2>${titulo}</h2>${sub?`<div class="sub">${sub}</div>`:""}${cuerpo}</div>`; }
+function kpi(l, v, d="", hero=false){ return `<div class="kpi${hero?" hero":""}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`; }
+function tabla(cols, filas){
+  if(!filas.length) return `<div class="vacio">sin filas todavía</div>`;
+  return `<div class="tabla-cont"><table><thead><tr>${cols.map(c=>`<th class="${c[2]||""}">${c[0]}</th>`).join("")}</tr></thead><tbody>${
+    filas.map(f=>`<tr>${cols.map(c=>`<td class="${c[2]||""}">${c[1](f)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+/* curva acumulada (una o dos series, mismo eje), crosshair + tooltip */
+function curvas(id, series, alto=260){
+  const el = document.getElementById(id); if(!el) return;
+  const todos = series.flatMap(s=>s.datos);
+  if(todos.length < 2){ el.innerHTML = `<div class="vacio">sin cierres suficientes para una curva</div>`; return; }
+  const W = el.clientWidth || 800, H = alto, m = {l:52, r:14, t:10, b:24};
+  const xs = todos.map(d=>d[0]), ys = todos.map(d=>d[1]).concat([0]);
+  const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+  const X = v => m.l + (v-x0)/((x1-x0)||1)*(W-m.l-m.r), Y = v => m.t + (1-(v-y0)/((y1-y0)||1))*(H-m.t-m.b);
+  const ticks = 4, gy = [...Array(ticks+1)].map((_,i)=>y0+(y1-y0)*i/ticks);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  gy.forEach(v=>{ svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,0)}</text>`; });
+  svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--axis)"/>`;
+  svg += `<text x="${m.l}" y="${H-6}">${dia(x0)}</text><text x="${W-m.r}" y="${H-6}" text-anchor="end">${dia(x1)}</text>`;
+  series.forEach(s=>{ if(s.datos.length) svg += `<path d="${s.datos.map((d,i)=>(i?"L":"M")+X(d[0]).toFixed(1)+","+Y(d[1]).toFixed(1)).join("")}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`; });
+  svg += `<line id="${id}-x" y1="${m.t}" y2="${H-m.b}" stroke="var(--axis)" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent" id="${id}-hit"/></svg>`;
+  el.innerHTML = svg;
+  const hit = document.getElementById(id+"-hit"), cx = document.getElementById(id+"-x");
+  hit.addEventListener("mousemove", ev=>{
+    const r = hit.getBoundingClientRect(), t = x0 + (ev.clientX-r.left)/r.width*(x1-x0);
+    cx.setAttribute("x1", X(t)); cx.setAttribute("x2", X(t)); cx.setAttribute("visibility","visible");
+    const filas = series.map(s=>{ let u=null; for(const d of s.datos){ if(d[0]<=t) u=d; else break; } return `<div><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${s.color};margin-right:6px"></i>${s.nombre}: <b>${u?fmt(u[1],1):"—"} R</b></div>`; });
+    muestraTip(ev, `<div class="t">${dia(t)}</div>${filas.join("")}`);
+  });
+  hit.addEventListener("mouseleave", ()=>{ cx.setAttribute("visibility","hidden"); ocultaTip(); });
+}
+
+/* serie horaria con umbral (una serie) */
+function horaria(id, puntos, umbral, etiqueta, unidad, alto=200){
+  const el = document.getElementById(id); if(!el) return;
+  const p = puntos.filter(d=>d[1]!=null);
+  if(p.length < 2){ el.innerHTML = `<div class="vacio">sin contexto todavía</div>`; return; }
+  const W = el.clientWidth || 800, H = alto, m = {l:44, r:14, t:10, b:24};
+  const x0=p[0][0], x1=p[p.length-1][0], ys=p.map(d=>d[1]).concat([umbral,0]);
+  const y0=Math.min(...ys), y1=Math.max(...ys);
+  const X = v => m.l + (v-x0)/((x1-x0)||1)*(W-m.l-m.r), Y = v => m.t + (1-(v-y0)/((y1-y0)||1))*(H-m.t-m.b);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  [y0, 0, y1].forEach(v=>{ svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,1,false)}</text>`; });
+  svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(umbral)}" y2="${Y(umbral)}" stroke="var(--warning)" stroke-dasharray="4 4"/><text x="${W-m.r}" y="${Y(umbral)-5}" text-anchor="end">umbral ${etiqueta}</text>`;
+  svg += `<path d="${p.map((d,i)=>(i?"L":"M")+X(d[0]).toFixed(1)+","+Y(d[1]).toFixed(1)).join("")}" fill="none" stroke="var(--s1)" stroke-width="2"/>`;
+  p.filter(d=>d[1]>=umbral).forEach(d=>{ svg += `<circle cx="${X(d[0])}" cy="${Y(d[1])}" r="4" fill="var(--warning)" stroke="var(--surface)" stroke-width="2"/>`; });
+  svg += `<text x="${m.l}" y="${H-6}">${dia(x0)}</text><text x="${W-m.r}" y="${H-6}" text-anchor="end">${dia(x1)}</text>`;
+  svg += `<line id="${id}-x" y1="${m.t}" y2="${H-m.b}" stroke="var(--axis)" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent" id="${id}-hit"/></svg>`;
+  el.innerHTML = svg;
+  const hit = document.getElementById(id+"-hit"), cx = document.getElementById(id+"-x");
+  hit.addEventListener("mousemove", ev=>{
+    const r = hit.getBoundingClientRect(), t = x0 + (ev.clientX-r.left)/r.width*(x1-x0);
+    let u = p[0]; for(const d of p){ if(d[0]<=t) u=d; else break; }
+    cx.setAttribute("x1", X(u[0])); cx.setAttribute("x2", X(u[0])); cx.setAttribute("visibility","visible");
+    muestraTip(ev, `<div class="t">${fecha(u[0])}</div><b>${fmt(u[1],2,true)} ${unidad}</b>`);
+  });
+  hit.addEventListener("mouseleave", ()=>{ cx.setAttribute("visibility","hidden"); ocultaTip(); });
+}
+
+function render(){
+  const nav = $("#nav"), main = $("#main");
+  if(!E){ main.innerHTML = `<div class="card vacio">Sin estado.js: el ciclo de v2 todavía no corrió.</div>`; return; }
+  const J = E.juez, sem = SEM[J.semaforo.estado] || SEM.midiendo;
+  $("#chip-modo").innerHTML = `<i style="background:${E.modo==="testnet"?"var(--good)":"var(--warning)"}"></i>${E.modo==="testnet"?"testnet · con órdenes":"simulado · sin órdenes"}`;
+  $("#chip-semaforo").innerHTML = `<i style="background:${sem[0]}"></i>graduación: ${sem[1]}`;
+  const ult = E.sistema.ciclos[0];
+  $("#meta-gen").textContent = `generado ${fecha(E.generado)} · último ciclo ${ult?fecha(ult[0])+" ("+ult[2].segundos+" s)":"—"} · desde ${E.inicio_ts?dia(E.inicio_ts):E.config.inicio}`;
+  nav.innerHTML = VISTAS.map(([k,n],i)=>`<button role="tab" data-v="${k}" aria-selected="${i===0}">${n}</button>`).join("");
+  main.innerHTML = VISTAS.map(([k],i)=>`<section class="vista${i===0?" activa":""}" id="v-${k}"></section>`).join("");
+  nav.addEventListener("click", ev=>{ const b = ev.target.closest("button"); if(!b) return;
+    nav.querySelectorAll("button").forEach(x=>x.setAttribute("aria-selected", x===b));
+    main.querySelectorAll(".vista").forEach(v=>v.classList.toggle("activa", v.id==="v-"+b.dataset.v)); dibuja(b.dataset.v); });
+  VISTAS.forEach(([k])=>VISTA[k]());
+  dibuja("resumen");
+}
+const GRAF = {};
+function dibuja(k){ (GRAF[k]||[]).forEach(f=>f()); }
+
+const VISTA = {
+  resumen(){
+    const J = E.juez, v = J.v2, c = J.control, cu = E.cuenta, s0 = E.saldo_inicial;
+    const real = (cu && s0!=null) ? cu.saldo - s0 + (cu.no_realizado||0) : null;
+    const ab = E.abiertos, flot = ab.reduce((a,t)=>a+(t.R_flot||0)*(t.peso||1),0);
+    const sem = SEM[J.semaforo.estado] || SEM.midiendo;
+    $("#v-resumen").innerHTML = `
+      <div class="kpis">
+        ${kpi("v2 · R cerrado (modelo, con peso)", fmt(v.R,1)+' <span class="nota">R</span>', `${v.n} trades · caída ${fmt(v.caida,1)} R · eficiencia ${fmt(v.eficiencia,2,false)}`, true)}
+        ${kpi("control · mismo período", fmt(c.R,1)+" R", `${c.n} trades · caída ${fmt(c.caida,1)} R · eficiencia ${fmt(c.eficiencia,2,false)}`)}
+        ${kpi("diferencia v2 − control", fmt(v.R-c.R,1)+" R", `caída ${fmt(v.caida-c.caida,1)} R`)}
+        ${kpi("abiertos", ab.length, `${ab.filter(t=>t.s>0).length} LONG · ${ab.filter(t=>t.s<0).length} SHORT · flotante ${fmt(flot,1)} R`)}
+        ${kpi("cuenta Binance (testnet)", real==null?"—":fmt(real,2)+" USDT", cu?`saldo ${fmt(cu.saldo,2,false)} · ${cu.posiciones} posiciones`:"sin lectura (modo simulado)")}
+      </div>
+      ${card("Curva acumulada: v2 frente al control", "R por fecha de cierre. Control = las mismas señales con el diseño de la versión 1 (4R / 2R / 96 h, sin componentes).",
+        `<div class="grafico" id="g-curva"></div><div class="leyenda"><span><i style="background:var(--s1)"></i>v2</span><span><i style="background:var(--s2)"></i>control</span></div>`)}
+      <div class="grid-2">
+        ${card("Graduación a dinero real", J.semaforo.criterio, `<div class="estado"><i style="background:${sem[0]}"></i>${sem[1]}</div>
+          <p class="nota">Faltan ${J.semaforo.faltan_trades} trades cerrados del control y ${J.semaforo.faltan_semanas} semanas. El semáforo informa; no cambia nada del sistema.</p>`)}
+        ${card("Aporte de cada componente", "R contra el gemelo del control (misma señal). Positivo = el componente ayudó.",
+          tabla([["componente",r=>NOMBRE[r[0]],"izq"],["actuó",r=>r[1].actuaciones],["resueltas",r=>r[1].resueltas],["aporte R",r=>fmt(r[1].aporte_R,2)]], Object.entries(J.componentes)))}
+      </div>
+      ${card("Tabla de la curva", "", `<details><summary>ver los valores diarios</summary>${tabla([["día",r=>r[0],"izq"],["v2 R",r=>r[1]],["control R",r=>r[2]]], unir(v.serie, c.serie))}</details>`)}`;
+    GRAF.resumen = [()=>curvas("g-curva", [{nombre:"v2", color:"var(--s1)", datos:v.serie}, {nombre:"control", color:"var(--s2)", datos:c.serie}])];
+  },
+  operaciones(){
+    const comp = t => (t.componentes||[]).map(x=>`<span class="tag">${x.replace(":"," · ")}</span>`).join("") || '<span class="nota">—</span>';
+    const colsA = [["#",t=>t.id],["candidata",t=>t.candidata,"izq"],["moneda",t=>t.sym,"izq"],["dir",t=>dir(t.s),"izq"],["entrada",t=>fecha(t.entry_ts)],
+      ["peso",t=>fmt(t.peso,2,false)],["SL",t=>t.sl_mov_ts?`<b>entrada</b>`:"−2R"],["flotante R",t=>fmt(t.R_flot,2)],["ejec",t=>t.ejec||"—","izq"],["componentes",comp,"izq"]];
+    const colsC = [["#",t=>t.id],["candidata",t=>t.candidata,"izq"],["moneda",t=>t.sym,"izq"],["dir",t=>dir(t.s),"izq"],["entrada",t=>fecha(t.entry_ts)],["salida",t=>fecha(t.exit_ts)],
+      ["motivo",t=>t.motivo,"izq"],["peso",t=>fmt(t.peso,2,false)],["R modelo",t=>fmt(t.R_modelo,2)],["R real",t=>fmt(t.R_res,2)],["USDT real",t=>fmt(t.pnl_usdt,2)],["componentes",comp,"izq"]];
+    $("#v-operaciones").innerHTML = card(`Abiertos (${E.abiertos.length})`, "SL «entrada» = el gestor de salidas ya movió el stop a entrada +0.1R en Binance.", tabla(colsA, E.abiertos))
+      + card(`Cerrados (últimos ${E.cerrados.length})`, "R modelo = por velas desde el precio de entrada del modelo; R real = lo ejecutado en Binance (comisiones y funding incluidos).", tabla(colsC, E.cerrados));
+  },
+  componentes(){
+    const J = E.juez.componentes, Dz = E.decisiones;
+    const desc = {portero:"No abre SHORT si en las 24 h previas hubo alts 4h ≥ +6 %.", riesgo:"SHORT a la mitad los 3 días siguientes a un día de BTC ≥ +2σ.",
+      vigia:"Al cierre de una vela con alts 1h ≥ 3σ cierra todos los SHORT abiertos (un pique cada 24 h).", salidas:"Con +1.5R de máximo favorable, el stop pasa a entrada +0.1R (orden en Binance)."};
+    const hist = {portero:"+178 R", riesgo:"+151 R · caída −17", vigia:"+612 R · caída −54", salidas:"−400 R · caída −30 (asegura)"};
+    $("#v-componentes").innerHTML = `<div class="grid-2">${Object.keys(desc).map(k=>card(NOMBRE[k], desc[k],
+      `<div class="kpis">${kpi("actuó", J[k].actuaciones)}${kpi("resueltas", J[k].resueltas)}${kpi("aporte hacia adelante", fmt(J[k].aporte_R,2)+" R", "histórico 2020-26: "+hist[k])}</div>`)).join("")}</div>`
+      + card(`Decisiones (últimas ${Dz.length})`, "Cada decisión se escribe ANTES de conocer el resultado.",
+        tabla([["hora",d=>fecha(d.ts)],["componente",d=>NOMBRE[d.componente]||d.componente,"izq"],["acción",d=>d.accion,"izq"],["trade",d=>d.trade_id??"—"],
+               ["moneda",d=>d.sym||"—","izq"],["dir",d=>d.s?dir(d.s):"—","izq"],["motivo",d=>d.motivo,"izq"]], Dz));
+  },
+  contexto(){
+    const cols = E.contexto_cols, i = n => cols.indexOf(n), cx = E.contexto;
+    const u = cx[cx.length-1];
+    const piques = E.decisiones.filter(d=>d.componente==="vigia" && d.accion==="pique");
+    $("#v-contexto").innerHTML = `<div class="kpis">
+        ${kpi("alts 1h (última vela)", u?fmt(u[i("za")],2)+"σ":"—", "vigía actúa en ≥ +3σ")}
+        ${kpi("alts 4h", u?fmt(100*u[i("a4")],1)+" %":"—", "portero veta SHORT 24 h tras ≥ +6 %")}
+        ${kpi("BTC día anterior", u&&u[i("btc_dia_z")]!=null?fmt(u[i("btc_dia_z")],2)+"σ":"—", "riesgo: SHORT a la mitad 3 días tras ≥ +2σ")}
+        ${kpi("alts medidas", u?u[i("n_alts")]:"—", u?"vela "+fecha(u[0]):"")}</div>
+      ${card("Alts 1h, en desvíos (últimos 21 días)", "Retorno medio de las alts en la vela / su desvío de 720 h. Puntos = velas sobre el umbral.", `<div class="grafico" id="g-za"></div>`)}
+      ${card("Alts 4h, en % (últimos 21 días)", "Retorno compuesto de 4 velas.", `<div class="grafico" id="g-a4"></div>`)}
+      ${card(`Piques contados por el vigía (${piques.length})`, "", tabla([["vela",d=>fecha((d.datos&&JSON.parse(d.datos).pique_ts)||d.ts)],["motivo",d=>d.motivo,"izq"]], piques))}`;
+    GRAF.contexto = [()=>horaria("g-za", cx.map(r=>[r[0], r[i("za")]]), 3, "+3σ", "σ"),
+                     ()=>horaria("g-a4", cx.map(r=>[r[0], r[i("a4")]==null?null:100*r[i("a4")]]), 6, "+6 %", "%")];
+  },
+  control(){
+    const C = E.control, c = E.juez.control;
+    $("#v-control").innerHTML = `<div class="kpis">${kpi("control · R", fmt(c.R,1)+" R", `${c.n} cerrados`)}${kpi("caída", fmt(c.caida,1)+" R")}
+      ${kpi("peor semana", fmt(c.peor_sem,1)+" R")}${kpi("semanas negativas", c.sem_neg==null?"—":fmt(100*c.sem_neg,0,false)+" %")}</div>`
+      + card(`Señales del control (últimas ${C.length})`, "en v2: qué hizo v2 con la misma señal (abierto, vetado por el portero, ocupado, bajo la orden mínima).",
+        tabla([["candidata",r=>r.candidata,"izq"],["moneda",r=>r.sym,"izq"],["dir",r=>dir(r.s),"izq"],["entrada",r=>fecha(r.entry_ts)],["estado",r=>r.estado,"izq"],
+               ["salida",r=>fecha(r.exit_ts)],["motivo",r=>r.motivo||"—","izq"],["R",r=>fmt(r.R_res,2)],["en v2",r=>r.en_v2,"izq"]], C));
+  },
+  oraculo(){
+    const O = E.oraculo, res = O.filter(o=>o.acierto!=null), ac = res.filter(o=>o.acierto===1).length;
+    $("#v-oraculo").innerHTML = card("Oráculo en sombra", "Pronostica qué dirección gana la semana (ratio largo/corto de los top traders de BTC). No actúa sobre ningún trade: en la historia no superó al azar de forma estable (58 % en 2022-26, 42 % en 2024).",
+      `<div class="kpis">${kpi("semanas puntuadas", res.length)}${kpi("aciertos", res.length?fmt(100*ac/res.length,0,false)+" %":"—", `${ac} de ${res.length}`)}</div>`)
+      + card("Semanas", "", tabla([["semana",o=>dia(o.semana),"izq"],["pronóstico",o=>o.pronostico||"—","izq"],["resultado",o=>o.resultado||"pendiente","izq"],
+        ["R LONG",o=>fmt(o.R_long,1)],["R SHORT",o=>fmt(o.R_short,1)],["acierto",o=>o.acierto==null?"—":(o.acierto?"sí":"no"),"izq"]], O));
+  },
+  sistema(){
+    const S = E.sistema, ver = S.verificacion, con = S.conciliacion[0];
+    const ciclos = S.ciclos, ahora = E.generado, d7 = ciclos.filter(c=>c[0] > ahora - 7*864e5);
+    const horas = new Set(d7.map(c=>Math.floor(c[0]/36e5))).size;
+    $("#v-sistema").innerHTML = `<div class="kpis">
+        ${kpi("ciclos en 7 días", d7.length, `${horas} de 168 horas con ciclo (${fmt(100*horas/168,0,false)} %)`)}
+        ${kpi("verificación con Binance", ver?`${ver.chequeos.filter(x=>x.ok).length} de ${ver.chequeos.length}`:"—", ver?fecha(ver.ts):"modo simulado")}
+        ${kpi("conciliación", con?fmt(con.residuo,2)+" USDT":"—", con?`Binance ${fmt(con.binance,2)} · libro ${fmt(con.registro,2)}`:"")}
+        ${kpi("descartes 7 días", Object.values(E.descartes_7d).reduce((a,b)=>a+b,0), Object.entries(E.descartes_7d).map(([k,n])=>`${k} ${n}`).join(" · "))}</div>`
+      + (ver ? card("Chequeos", "", tabla([["chequeo",x=>x.nombre,"izq"],["estado",x=>x.ok?"OK":"<b>FALLA</b>","izq"],["casos",x=>x.casos],["detalle",x=>x.detalle||(x.ejemplos||[]).join("; "),"izq"]], ver.chequeos)) : "")
+      + card(`Alertas (últimas ${S.alertas.length})`, "", tabla([["hora",a=>fecha(a.ts)],["tipo",a=>a.tipo,"izq"],["detalle",a=>String(a.detalle).slice(0,220),"izq"]], S.alertas))
+      + card("Ciclos", "", tabla([["hora",c=>fecha(c[0])],["modo",c=>c[1],"izq"],["señales",c=>c[2].señales],["abiertos",c=>c[2].abiertos],["segundos",c=>c[2].segundos]], ciclos.slice(0,60)))
+      + card("Configuración", "Riesgo, apalancamiento y retraso son los de la versión 1.", `<pre class="nota">${JSON.stringify(E.config,null,2)}</pre>`);
+  },
+  v1(){
+    const V = E.v1;
+    if(!V){ $("#v-v1").innerHTML = card("Versión 1", "", `<div class="vacio">sin el registro congelado</div>`); return; }
+    $("#v-v1").innerHTML = `<div class="kpis">
+        ${kpi("versión 1 · R real", fmt(V.R,1)+" R", `${V.trades} trades · ${fmt(V.R_trade,3)} R/trade`, true)}
+        ${kpi("USDT real", fmt(V.usdt,2))}${kpi("caída", fmt(V.caida,1)+" R", "eficiencia "+fmt(V.eficiencia,2,false))}
+        ${kpi("LONG", fmt(V.long.R,1)+" R", V.long.n+" trades")}${kpi("SHORT", fmt(V.short.R,1)+" R", V.short.n+" trades")}
+        ${kpi("cierre del corte (2026-12-29)", fmt(V.corte.R,1)+" R", V.corte.n+" trades cerrados a mercado")}</div>`
+      + card("Curva de la versión 1", `${dia(V.desde)} → ${dia(V.hasta)} · congelada; su dashboard sigue en <a href="${V.dashboard}">${V.dashboard.replace("https://","")}</a>`, `<div class="grafico" id="g-v1"></div>`);
+    GRAF.v1 = [()=>curvas("g-v1", [{nombre:"versión 1", color:"var(--s1)", datos:V.serie}])];
+  },
+};
+function unir(a, b){
+  const m = new Map(); a.forEach(([t,v])=>m.set(dia(t), [dia(t), v, "—"]));
+  b.forEach(([t,v])=>{ const k=dia(t); if(m.has(k)) m.get(k)[2]=v; else m.set(k,[k,"—",v]); });
+  return [...m.values()].sort((x,y)=>x[0]<y[0]?1:-1);
+}
+addEventListener("resize", ()=>{ const a = document.querySelector(".vista.activa"); if(a) dibuja(a.id.slice(2)); });
+render();
+</script>
+</body>
+</html>
