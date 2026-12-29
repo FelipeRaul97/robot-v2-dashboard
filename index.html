@@ -9,7 +9,7 @@
     color-scheme: dark;
     --page: #0b0b0b; --surface: #191919; --surface-2: #202020; --ink: #efefef; --ink-2: #9c9c9c;
     --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-    --s1: #338ced; --s2: #e76624;              /* v2 / control: ranuras 1-2 de la paleta validada (oscuro) */
+    --s1: #338ced; --s2: #e76624; --s5: #e24d8b;              /* v2 / control: ranuras 1-2 de la paleta validada (oscuro) */
     --pos: #338ced; --neg: #eb6263;            /* polaridad */
     --long: #00a888; --short: #9887ef;          /* dirección */
     --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
@@ -22,8 +22,8 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); }
   .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
   .meta { color: var(--ink-2); font-size: 12.5px; }
-  nav { max-width: 1400px; margin: 0 auto; padding: 10px 24px 0; display: flex; gap: 4px; overflow-x: auto; }
-  nav button { background: none; border: 0; color: var(--ink-2); font: inherit; font-weight: 600; padding: 9px 14px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+  nav { max-width: 1400px; margin: 0 auto; padding: 10px 24px 0; display: flex; gap: 0; flex-wrap: wrap; }
+  nav button { background: none; border: 0; color: var(--ink-2); font: inherit; font-weight: 600; padding: 9px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
   nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
   nav button:hover { color: var(--ink); }
   main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
@@ -59,6 +59,8 @@
   .nota { color: var(--ink-2); font-size: 12.5px; }
   details summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; margin-top: 8px; }
   a { color: var(--s1); }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .filtros select, .filtros input { background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -76,7 +78,7 @@
 <script src="estado.js"></script>
 <script>
 const E = window.ESTADO || null;
-const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["componentes","Componentes"],["contexto","Contexto"],
+const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["componentes","Componentes"],["reparto","Reparto (sombra)"],["funding","Funding (sombra)"],["exploracion","Exploración"],["contexto","Contexto"],
   ["control","Control"],["oraculo","Oráculo"],["sistema","Sistema"],["v1","Versión 1"]];
 const $ = (s, r=document) => r.querySelector(s);
 const fmt = (v, d=2, signo=true) => v==null||!isFinite(v) ? "—" : (signo && v>0 ? "+" : "") + Number(v).toLocaleString("es", {minimumFractionDigits:d, maximumFractionDigits:d});
@@ -99,7 +101,7 @@ function tabla(cols, filas){
 }
 
 /* curva acumulada (una o dos series, mismo eje), crosshair + tooltip */
-function curvas(id, series, alto=260){
+function curvas(id, series, alto=260, unidad="R", dec=0){
   const el = document.getElementById(id); if(!el) return;
   const todos = series.flatMap(s=>s.datos);
   if(todos.length < 2){ el.innerHTML = `<div class="vacio">sin cierres suficientes para una curva</div>`; return; }
@@ -109,7 +111,7 @@ function curvas(id, series, alto=260){
   const X = v => m.l + (v-x0)/((x1-x0)||1)*(W-m.l-m.r), Y = v => m.t + (1-(v-y0)/((y1-y0)||1))*(H-m.t-m.b);
   const ticks = 4, gy = [...Array(ticks+1)].map((_,i)=>y0+(y1-y0)*i/ticks);
   let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
-  gy.forEach(v=>{ svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,0)}</text>`; });
+  gy.forEach(v=>{ svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,dec)}</text>`; });
   svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--axis)"/>`;
   svg += `<text x="${m.l}" y="${H-6}">${dia(x0)}</text><text x="${W-m.r}" y="${H-6}" text-anchor="end">${dia(x1)}</text>`;
   series.forEach(s=>{ if(s.datos.length) svg += `<path d="${s.datos.map((d,i)=>(i?"L":"M")+X(d[0]).toFixed(1)+","+Y(d[1]).toFixed(1)).join("")}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`; });
@@ -119,7 +121,7 @@ function curvas(id, series, alto=260){
   hit.addEventListener("mousemove", ev=>{
     const r = hit.getBoundingClientRect(), t = x0 + (ev.clientX-r.left)/r.width*(x1-x0);
     cx.setAttribute("x1", X(t)); cx.setAttribute("x2", X(t)); cx.setAttribute("visibility","visible");
-    const filas = series.map(s=>{ let u=null; for(const d of s.datos){ if(d[0]<=t) u=d; else break; } return `<div><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${s.color};margin-right:6px"></i>${s.nombre}: <b>${u?fmt(u[1],1):"—"} R</b></div>`; });
+    const filas = series.map(s=>{ let u=null; for(const d of s.datos){ if(d[0]<=t) u=d; else break; } return `<div><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${s.color};margin-right:6px"></i>${s.nombre}: <b>${u?fmt(u[1],dec+1):"—"} ${unidad}</b></div>`; });
     muestraTip(ev, `<div class="t">${dia(t)}</div>${filas.join("")}`);
   });
   hit.addEventListener("mouseleave", ()=>{ cx.setAttribute("visibility","hidden"); ocultaTip(); });
@@ -198,10 +200,11 @@ const VISTA = {
   },
   operaciones(){
     const comp = t => (t.componentes||[]).map(x=>`<span class="tag">${x.replace(":"," · ")}</span>`).join("") || '<span class="nota">—</span>';
+    const sombra = t => t.peso_reparto==null ? "—" : "×"+fmt(t.peso_reparto,2,false);
     const colsA = [["#",t=>t.id],["candidata",t=>t.candidata,"izq"],["moneda",t=>t.sym,"izq"],["dir",t=>dir(t.s),"izq"],["entrada",t=>fecha(t.entry_ts)],
-      ["peso",t=>fmt(t.peso,2,false)],["SL",t=>t.sl_mov_ts?`<b>entrada</b>`:"−2R"],["flotante R",t=>fmt(t.R_flot,2)],["ejec",t=>t.ejec||"—","izq"],["componentes",comp,"izq"]];
+      ["peso",t=>fmt(t.peso,2,false)],["reparto (sombra)",sombra],["SL",t=>t.sl_mov_ts?`<b>entrada</b>`:"−2R"],["flotante R",t=>fmt(t.R_flot,2)],["ejec",t=>t.ejec||"—","izq"],["componentes",comp,"izq"]];
     const colsC = [["#",t=>t.id],["candidata",t=>t.candidata,"izq"],["moneda",t=>t.sym,"izq"],["dir",t=>dir(t.s),"izq"],["entrada",t=>fecha(t.entry_ts)],["salida",t=>fecha(t.exit_ts)],
-      ["motivo",t=>t.motivo,"izq"],["peso",t=>fmt(t.peso,2,false)],["R modelo",t=>fmt(t.R_modelo,2)],["R real",t=>fmt(t.R_res,2)],["USDT real",t=>fmt(t.pnl_usdt,2)],["componentes",comp,"izq"]];
+      ["motivo",t=>t.motivo,"izq"],["peso",t=>fmt(t.peso,2,false)],["reparto (sombra)",sombra],["R modelo",t=>fmt(t.R_modelo,2)],["R real",t=>fmt(t.R_res,2)],["USDT real",t=>fmt(t.pnl_usdt,2)],["componentes",comp,"izq"]];
     $("#v-operaciones").innerHTML = card(`Abiertos (${E.abiertos.length})`, "SL «entrada» = el gestor de salidas ya movió el stop a entrada +0.1R en Binance.", tabla(colsA, E.abiertos))
       + card(`Cerrados (últimos ${E.cerrados.length})`, "R modelo = por velas desde el precio de entrada del modelo; R real = lo ejecutado en Binance (comisiones y funding incluidos).", tabla(colsC, E.cerrados));
   },
@@ -215,6 +218,75 @@ const VISTA = {
       + card(`Decisiones (últimas ${Dz.length})`, "Cada decisión se escribe ANTES de conocer el resultado.",
         tabla([["hora",d=>fecha(d.ts)],["componente",d=>NOMBRE[d.componente]||d.componente,"izq"],["acción",d=>d.accion,"izq"],["trade",d=>d.trade_id??"—"],
                ["moneda",d=>d.sym||"—","izq"],["dir",d=>d.s?dir(d.s):"—","izq"],["motivo",d=>d.motivo,"izq"]], Dz));
+  },
+  reparto(){
+    const P = E.reparto, el = $("#v-reparto");
+    if(!P || P.error){ el.innerHTML = card("Reparto por familia", "", `<div class="vacio">sin datos${P?": "+P.error:""}</div>`); return; }
+    const a = P.v2, b = P.reparto, x = P.ejecutable, det = k => `caída ${fmt(k.caida,1)} R · eficiencia ${fmt(k.eficiencia,2,false)}`;
+    const trades = E.abiertos.concat(E.cerrados).filter(t=>t.peso_reparto!=null);
+    el.innerHTML = card("Sombra: esto no cambia ninguna orden", "Mide qué habría pasado si las familias que más oscilan pesaran menos. v2 sigue operando con su tamaño normal.",
+      `<div class="kpis">
+        ${kpi("v2 como opera", fmt(a.R,1)+" R", det(a))}
+        ${kpi("v2 con reparto", fmt(b.R,1)+" R", det(b))}
+        ${kpi("con reparto, sin los que no caben", fmt(x.R,1)+" R", `${P.bajo_minimo} de ${P.anotados} bajo la orden mínima · eficiencia ${fmt(x.eficiencia,2,false)}`)}
+        ${kpi("P azar", P.p_azar==null?"—":fmt(P.p_azar,2,false), P.p_azar==null?"desde 30 trades cerrados":"repartos al azar que lo igualan")}
+        ${kpi("cerrados", a.n, `faltan ${P.faltan_trades} trades y ${P.faltan_semanas} semanas para juzgarlo`)}</div>`)
+      + card("Curva acumulada: los mismos trades con y sin reparto", "R por fecha de cierre. Manda la eficiencia (R / caída): el reparto usa menos tamaño en total, así que una caída menor sola no prueba nada.",
+        `<div class="grafico" id="g-reparto"></div><div class="leyenda"><span><i style="background:var(--s1)"></i>v2 como opera</span><span><i style="background:var(--s5)"></i>v2 con reparto</span></div>
+         <details><summary>ver los valores diarios</summary>${tabla([["día",r=>r[0],"izq"],["v2 R",r=>r[1]],["con reparto R",r=>r[2]]], unir(a.serie, b.serie))}</details>`)
+      + card("Por familia", "Peso fijado de antemano con los años anteriores. ×1 = tamaño normal.",
+        tabla([["familia",f=>f.familia,"izq"],["peso",f=>"×"+fmt(f.peso,2,false)],["abiertos",f=>f.abiertos],["cerrados",f=>f.cerrados],["bajo mínimo",f=>f.bajo_minimo],
+               ["R v2",f=>fmt(f.R_v2,2)],["R con reparto",f=>fmt(f.R_reparto,2)],["diferencia",f=>fmt(f.R_reparto-f.R_v2,2)]], P.familias))
+      + card(`Por operación (${trades.length})`, "El peso se anota al abrir, antes de conocer el resultado.",
+        tabla([["#",t=>t.id],["familia",t=>t.candidata.split("|")[0],"izq"],["moneda",t=>t.sym,"izq"],["dir",t=>dir(t.s),"izq"],["entrada",t=>fecha(t.entry_ts)],["estado",t=>t.estado,"izq"],
+               ["peso v2",t=>fmt(t.peso,2,false)],["reparto",t=>"×"+fmt(t.peso_reparto,2,false)],["cabe en Binance",t=>t.bajo_minimo?"no":"sí","izq"],
+               ["R v2",t=>t.R_modelo==null?"—":fmt(t.R_modelo*(t.peso??1),2)],["R con reparto",t=>t.R_modelo==null?"—":fmt(t.R_modelo*(t.peso??1)*t.peso_reparto,2)]], trades));
+    GRAF.reparto = [()=>curvas("g-reparto", [{nombre:"v2 como opera", color:"var(--s1)", datos:a.serie}, {nombre:"v2 con reparto", color:"var(--s5)", datos:b.serie}])];
+  },
+  funding(){
+    const F = E.funding, el = $("#v-funding");
+    if(!F || F.error || !F.desde){ el.innerHTML = card("Cobro de funding", "", `<div class="vacio">sin lecturas todavía${F&&F.error?": "+F.error:""}</div>`); return; }
+    const pc = (v,d=2) => v==null ? "—" : fmt(100*v,d)+" %", T = F.total, ab = F.posiciones.filter(p=>p.estado==="abierta"), ce = F.posiciones.filter(p=>p.estado==="cerrada");
+    const cols = [["moneda",p=>p.sym,"izq"],["abierta",p=>fecha(p.abierta_ts)]];
+    const val = [["cobros",p=>p.n_fundings],["funding",p=>pc(p.funding,3)],["separación",p=>pc(p.separacion,3)],["comisiones",p=>pc(-F.comisiones,2)],["resultado",p=>`<b>${pc(p.valor,3)}</b>`],["peor separación",p=>pc(p.peor_sep,2)],["subida máx. del perpetuo",p=>pc(p.max_sube,1)]];
+    el.innerHTML = card("Sombra: esto no envía ninguna orden", "Compra la moneda al contado y vende la misma cantidad de su perpetuo: el precio se compensa y queda el funding cobrado. Anotado con precios reales de Binance.",
+      `<div class="kpis">
+        ${kpi("resultado neto", pc(F.acum,3), `de lo asignado · desde ${dia(F.desde)}`)}
+        ${kpi("con tu capital", fmt(F.usdt,2)+" USDT", `suponiendo el ${fmt(100*F.parte,0,false)} % (${fmt(F.asignado,0,false)} USDT)`)}
+        ${kpi("posiciones abiertas", ab.length, `${ce.length} cerradas`)}
+        ${kpi("monedas que pagan de más", F.sobre+" de "+F.monedas, `funding medio sobre 0,01 % · ${F.negativas} en negativo`)}</div>
+       <p class="nota">Sumando todas las posiciones (${T.n}): funding ${pc(T.funding,2)}, separación entre contado y perpetuo ${pc(T.separacion,2)}, comisiones ${pc(T.comisiones,2)}. Cada posición empieza en negativo porque las comisiones de entrada y salida se cargan al abrir.</p>`)
+      + card("Resultado acumulado", "En % de lo asignado, valorado como si se cerrara todo en cada lectura.", `<div class="grafico" id="g-fund"></div>`)
+      + card(`Posiciones abiertas (${ab.length})`, "Separación = lo que se gana o pierde porque el contado y el perpetuo no se mueven igual. Subida máxima = cuánto llegó a subir el perpetuo vendido: mide el riesgo de liquidación.",
+        tabla(cols.concat([["funding medio",p=>pc(p.media,4)]], val), ab))
+      + card(`Posiciones cerradas (${ce.length})`, "", tabla(cols.concat([["cerrada",p=>fecha(p.cerrada_ts)]], val), ce))
+      + card("Monedas que más pagan ahora", "Media de los últimos 21 cobros. Se abre por encima de 0,01 % y se cierra en 0 o menos.", tabla([["moneda",m=>m[0],"izq"],["funding medio",m=>pc(m[1],4)]], F.medias));
+    GRAF.funding = [()=>curvas("g-fund", [{nombre:"resultado", color:"var(--s1)", datos:F.serie}], 220, "%", 2)];
+  },
+  exploracion(){
+    const X = E.exploracion, el = $("#v-exploracion");
+    if(!X || X.error){ el.innerHTML = card("Exploración", "", `<div class="vacio">sin datos${X?": "+X.error:""}</div>`); return; }
+    const C = X.reglas, n = e => C.filter(r=>r.estado===e).length, media = a => a ? `${fmt(a[1],2)} <span class="nota">±${fmt(a[2],2,false)}</span>` : "—";
+    const nivel = k => { const v = X.niveles[k]; return v ? kpi("grupo "+k+" · prueba real", fmt(v.R,2)+" R", `por trade, ±${fmt(v.ic90,2,false)} · ${v.N} trades en ${v.dias} días`) : kpi("grupo "+k, "—"); };
+    const conds = r => r.conds.length ? r.conds.map(q=>`${q[0]} ${q[1]==="<="?"≤":"&gt;"} ${fmt(q[2],Math.abs(q[2])>=10?1:3,false)}`).join(" y ") : '<span class="nota">toda la familia</span>';
+    const atraso = X.tarea.ok ? "" : `<p><b>⚠ La tarea diaria lleva ${fmt(X.tarea.horas_sin_ok,0,false)} h sin terminar bien:</b> estos datos están atrasados.</p>`;
+    el.innerHTML = card("Solo medición: ninguna regla abre, veta ni cambia un trade", `Las ${C.length} reglas fijadas el 2026-12-09 en la versión 1. Se actualiza una vez al día, no cada hora: datos hasta ${dia(X.replay_hasta)}.`,
+      `${atraso}<div class="kpis">${["A","B","C"].map(nivel).join("")}
+        ${kpi("se sostienen", n("SE SOSTIENE"), `${X.llegaron} con ${X.escalera.veredicto} trades · por azar se esperan ~${fmt(X.por_azar,1,false)}`)}
+        ${kpi("no se sostienen / descartadas", n("NO SE SOSTIENE")+" / "+n("DESCARTADA"), `${n("en curso")} en curso · ${n("sin trades")} sin trades`)}</div>
+       <p class="nota">Grupo A = las que mejor pasaron la búsqueda y la comprobación; B = pasaron con menos fuerza; C = no pasaron la comprobación y sirven de contraste.
+        La misma búsqueda sin ventaja posible también encuentra muchas A (entre ${X.azar_A[0]} y ${X.azar_A[1]}, contra ${X.real_A} reales): por eso cada regla se juzga con trades nuevos.</p>`)
+      + card("Reglas", `Con ${X.escalera.descarte} trades una regla solo puede descartarse; con ${X.escalera.veredicto} se sostiene o no. «Contra su día» = R menos la media de los trades del mismo día y dirección: cerca de 0, la regla solo sigue al mercado.`,
+        `<div class="filtros"><select id="fx-niv" aria-label="Grupo"><option value="">Todos los grupos</option><option>A</option><option>B</option><option>C</option></select>
+          <select id="fx-est" aria-label="Estado"><option value="">Todos los estados</option>${[...new Set(C.map(r=>r.estado))].sort().map(e=>`<option>${e}</option>`).join("")}</select>
+          <input type="search" id="fx-q" placeholder="Familia o variable" aria-label="Familia o variable"></div><div id="t-expl"></div>`);
+    const pinta = () => { const v = $("#fx-niv").value, e = $("#fx-est").value, q = $("#fx-q").value.trim().toLowerCase();
+      const f = C.filter(r=>(!v||r.nivel===v)&&(!e||r.estado===e)&&(!q||r.familia.toLowerCase().includes(q)||r.conds.some(k=>k[0].toLowerCase().includes(q))))
+        .sort((a,b)=>(b.real?b.real[0]:0)-(a.real?a.real[0]:0));
+      $("#t-expl").innerHTML = `<p class="nota">${f.length} reglas, las de más trades reales primero</p>` + tabla([["id",r=>`<b>${r.id}</b>`,"izq"],["familia",r=>r.familia+(r.lado==="espejo"?' <span class="nota">(espejo)</span>':""),"izq"],
+        ["dir",r=>dir(r.s),"izq"],["condiciones",conds,"izq"],["trades reales",r=>`${r.real?r.real[0]:0} <span class="nota">/ ${X.escalera.veredicto}</span>`],["R real",r=>media(r.real)],["estado",r=>r.estado.toLowerCase(),"izq"],
+        ["R 2024-jul 26",r=>media(r.comp)],["R jul-dic 26",r=>media(r.retro)],["contra su día",r=>fmt(r.rel,2)]], f); };
+    ["#fx-niv","#fx-est"].forEach(s=>$(s).onchange=pinta); $("#fx-q").oninput=pinta; pinta();
   },
   contexto(){
     const cols = E.contexto_cols, i = n => cols.indexOf(n), cx = E.contexto;
