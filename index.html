@@ -274,6 +274,7 @@ const VISTA = {
       ["señal",f=>f.nueva===1?"nueva":f.nueva===0?"ya venía":"—"],["robot",f=>f.ocupada?"ya tiene trade":"libre"],["precio",f=>fmt(f.px,f.px<1?5:3,false)]];
     const colsR = [["vela de 1 h",f=>fecha(f.t)],["vista a",f=>min(f.k)],["moneda",f=>f.sym,"izq"],["familia",fam,"izq"],["dirección",f=>dir(f.s),"izq"],["P%",prob],["señal",f=>f.nueva===1?"nueva":f.nueva===0?"ya venía":"—"],
       ["al cierre",f=>f.cierre?"✓ se confirmó":"✗ se deshizo","izq"],["una vela después",f=>f.firme==null?"pendiente":f.firme?"✓ firme":"✗ no","izq"]];
+    const A = L.adelanto, NOM = {esperar:"esperar (como el robot)", cerrar:"adelantar y cerrar si se deshace", mantener:"adelantar y mantener"};
     const B = L.brier, H = L.por_minuto, a = V.v60, b = V.v15;
     el.innerHTML = card("Sombra: esto no abre ni cierra ningún trade", `Lee el mercado al terminar cada cuarto de hora. Última lectura ${fecha(L.generado)}${viejo>20?` <b>· ⚠ hace ${viejo>120?Math.round(viejo/60)+" h":viejo+" min"}</b>`:""}. La P% dice si el patrón llega formado al cierre de la hora, no si el trade gana.`,
       `<div class="kpis">
@@ -287,6 +288,13 @@ const VISTA = {
       + card("¿Acierta la P%?", "Si la P% es buena, «se confirmaron» se parece a «P% media» en cada tramo.",
           tabla([["P% entre",t=>`${pc(t.de)} y ${pc(t.a)}`],["señales",t=>t.n],["P% media",t=>pc(t.p)],["se confirmaron",t=>`<b>${pc(t.conf)}</b>`]], L.tramos)
           + (B?`<p class="nota">Error de la P% (menos es mejor): ${fmt(B.montecarlo,3,false)} con Montecarlo, ${fmt(B.tasa,3,false)} usando siempre la tasa media (${B.n} señales).</p>`:""))
+      + (A ? card("¿Adelantarse da dinero?", "Las mismas señales, por velas y netas de coste. Incluye los trades abiertos al precio actual.",
+          tabla([["manera de entrar",m=>NOM[m.manera],"izq"],["trades",m=>m.n],["abiertos",m=>m.abiertos],["R",m=>`<b>${fmt(m.R,2)}</b>`],["caída máxima (R)",m=>fmt(m.caida,2)],["eficiencia",m=>fmt(m.eficiencia,1,false)]], A.maneras)
+          + `<p class="nota">«Esperar» es lo que hace el robot. «Adelantar» entra en cuanto la señal se ve a :15, :30 o :45.</p>`)
+        + card("Balance de adelantarse, por señal vista", "Lo que se gana por mejor precio en las señales firmes contra lo que cuestan las que se deshacen (cerradas al deshacerse).",
+          tabla([["P% al verla",b=>b.de==null?"<b>todas</b>":`${pc(b.de)} a ${pc(b.a)}`,"izq"],["señales",b=>b.n],["firmes",b=>b.firmes],["mejor precio (R)",b=>fmt(b.precio,3)],["deshechas",b=>b.deshechas],["resultado (R)",b=>fmt(b.coste,3)],["balance por señal (R)",b=>`<b>${fmt(b.por_senal,3)}</b>${b.ic?` (${fmt(b.ic[0],3)} a ${fmt(b.ic[1],3)})`:""}`]], [A.balance, ...A.por_p])
+          + `<p class="nota">Positivo: adelantarse conviene. ${A.balance.ic?"Entre paréntesis, margen del 90 % por días.":`Con ${A.balance.dias} días todavía no hay margen de error (desde 10).`}</p>`)
+        + card(`Entradas adelantadas (últimas ${A.ultimas.length})`, "", tabla([["vela de 1 h",f=>fecha(f.t)],["vista a",f=>min(f.k)],["moneda",f=>f.sym,"izq"],["familia",fam,"izq"],["dirección",f=>dir(f.s),"izq"],["P%",prob],["señal",f=>f.firme?"✓ firme":"✗ se deshizo","izq"],["mejor precio (R)",f=>fmt(f.ventaja,3)],["R",f=>fmt(f.R,2)],["cierre",f=>f.motivo||"abierto"]], A.ultimas)) : "")
       + card("Por familia", "Señales nuevas ya resueltas, contando cada vez que se vieron.", tabla([["familia",fam,"izq"],["vistas",f=>f.n],["P% media",f=>pc(f.p)],["se confirmaron",f=>`<b>${pc(f.conf)}</b>`]], L.familias))
       + card("Vigía: cada 15 minutos contra cada hora", "Los mismos SHORT de v2, por velas y netos de coste. Solo cuentan los ya cerrados en las dos columnas.",
           tabla([["",x=>x[0],"izq"],["cada hora (v2)",x=>x[1]],["cada 15 min",x=>x[2]]], [["trades",a.n,b.n],["R",fmt(a.R,2),fmt(b.R,2)],["caída máxima (R)",fmt(a.caida,2),fmt(b.caida,2)],["eficiencia",fmt(a.eficiencia,1,false),fmt(b.eficiencia,1,false)]])
