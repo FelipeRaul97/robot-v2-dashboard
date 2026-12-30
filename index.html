@@ -79,7 +79,7 @@
 <script src="lectura15.js"></script>
 <script>
 const E = window.ESTADO || null;
-const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["componentes","Componentes"],["reparto","Reparto (sombra)"],["funding","Funding (sombra)"],["quince","15 min (sombra)"],["exploracion","Exploración"],["contexto","Contexto"],
+const VISTAS = [["resumen","Resumen"],["operaciones","Operaciones"],["seguimiento","Seguimiento"],["componentes","Componentes"],["reparto","Reparto (sombra)"],["funding","Funding (sombra)"],["quince","15 min (sombra)"],["exploracion","Exploración"],["contexto","Contexto"],
   ["control","Control"],["oraculo","Oráculo"],["sistema","Sistema"],["v1","Versión 1"]];
 const $ = (s, r=document) => r.querySelector(s);
 const fmt = (v, d=2, signo=true) => v==null||!isFinite(v) ? "—" : (signo && v>0 ? "+" : "") + Number(v).toLocaleString("es", {minimumFractionDigits:d, maximumFractionDigits:d});
@@ -155,6 +155,28 @@ function horaria(id, puntos, umbral, etiqueta, unidad, alto=200){
   hit.addEventListener("mouseleave", ()=>{ cx.setAttribute("visibility","hidden"); ocultaTip(); });
 }
 
+/* camino de un trade abierto sobre lo normal de su familia (mitad central y mediana), por horas de vida */
+function camino(id, t, banda, alto=280){
+  const el = document.getElementById(id); if(!el) return;
+  if(!t || !t.camino || !banda){ el.innerHTML = `<div class="vacio">todavía sin una hora completa de vida</div>`; return; }
+  const W = el.clientWidth || 800, H = alto, m = {l:44, r:14, t:10, b:26}, cam = [[0,0]].concat(t.camino);
+  const ys = banda.flatMap(b=>[b[1],b[3]]).concat(cam.map(c=>c[1]),[0]), y0 = Math.floor(Math.min(...ys)*2)/2, y1 = Math.ceil(Math.max(...ys)*2)/2;
+  const X = v => m.l + v/96*(W-m.l-m.r), Y = v => m.t + (1-(v-y0)/((y1-y0)||1))*(H-m.t-m.b), P = (a,i) => a.map((d,k)=>(k?"L":"M")+X(d[0]).toFixed(1)+","+Y(d[i]).toFixed(1)).join("");
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Recorrido de ${t.sym} frente a lo normal de su familia">`;
+  for(let v=y0; v<=y1+1e-9; v+=(y1-y0)>4?1:0.5) svg += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(${v===0?"--axis":"--grid"})"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,1)}</text>`;
+  [0,24,48,72,96].forEach(h=>{ svg += `<text x="${X(h)}" y="${H-6}" text-anchor="${h===0?"start":h===96?"end":"middle"}">${h} h</text>`; });
+  svg += `<path d="${P(banda,3)}${P(banda.slice().reverse(),1).replace("M","L")}Z" fill="var(--ink-2)" fill-opacity="0.18"/><path d="${P(banda,2)}" fill="none" stroke="var(--ink-2)" stroke-width="2" stroke-dasharray="4 4"/>`;
+  const u = cam[cam.length-1];
+  svg += `<path d="${P(cam,1)}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/><circle cx="${X(u[0])}" cy="${Y(u[1])}" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/>`;
+  svg += `<line id="${id}-x" y1="${m.t}" y2="${H-m.b}" stroke="var(--axis)" visibility="hidden"/><rect id="${id}-hit" x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/></svg>`;
+  el.innerHTML = svg;
+  const hit = document.getElementById(id+"-hit"), cx = document.getElementById(id+"-x");
+  hit.addEventListener("mousemove", ev=>{ const r = hit.getBoundingClientRect(), h = Math.min(95, Math.max(1, Math.round((ev.clientX-r.left)/r.width*96)));
+    const b = banda.find(q=>q[0]===h), c = cam.find(q=>q[0]===h); cx.setAttribute("x1", X(h)); cx.setAttribute("x2", X(h)); cx.setAttribute("visibility","visible");
+    muestraTip(ev, `<div class="t">a las ${h} h de abierto</div><div>${t.sym}: <b>${c?fmt(c[1],2)+" R":"—"}</b></div>${b?`<div>lo normal: ${fmt(b[1],2)} a ${fmt(b[3],2)} R · mitad ${fmt(b[2],2)}</div>`:""}`); });
+  hit.addEventListener("mouseleave", ()=>{ cx.setAttribute("visibility","hidden"); ocultaTip(); });
+}
+
 function render(){
   const nav = $("#nav"), main = $("#main");
   if(!E){ main.innerHTML = `<div class="card vacio">Sin estado.js: el ciclo de v2 todavía no corrió.</div>`; return; }
@@ -208,6 +230,36 @@ const VISTA = {
       ["motivo",t=>t.motivo,"izq"],["peso",t=>fmt(t.peso,2,false)],["reparto (sombra)",sombra],["R modelo",t=>fmt(t.R_modelo,2)],["R real",t=>fmt(t.R_res,2)],["USDT real",t=>fmt(t.pnl_usdt,2)],["componentes",comp,"izq"]];
     $("#v-operaciones").innerHTML = card(`Abiertos (${E.abiertos.length})`, "SL «entrada» = el gestor de salidas ya movió el stop a entrada +0.1R en Binance.", tabla(colsA, E.abiertos))
       + card(`Cerrados (últimos ${E.cerrados.length})`, "R modelo = por velas desde el precio de entrada del modelo; R real = lo ejecutado en Binance (comisiones y funding incluidos).", tabla(colsC, E.cerrados));
+  },
+  seguimiento(){
+    const G = E.seguimiento, el = $("#v-seguimiento");
+    if(!G || G.error){ el.innerHTML = card("Seguimiento", "", `<div class="vacio">sin lecturas todavía${G&&G.error?": "+G.error:""}</div>`); return; }
+    const pc = v => v==null ? "—" : fmt(100*v,0,false)+" %", fam = t => t.candidata.split("|")[0].replace(/_/g," "), con = G.abiertos.filter(t=>t.R!=null), sim = con.filter(t=>t.n_sim>0);
+    const donde = t => t.R==null ? 9 : t.R<t.p25 ? 0 : t.R>t.p75 ? 2 : 1, NOM = {0:"▼ por debajo",1:"● normal",2:"▲ por encima",9:"recién abierto"}, cuenta = k => con.filter(t=>donde(t)===k).length;
+    const suma = (a,k) => a.reduce((x,t)=>x+t[k]*t.peso,0);
+    const tira = t => { if(t.R==null) return "—"; const X = v => 4+(Math.min(4,Math.max(-2.2,v))+2.2)/6.2*142;
+      return `<svg width="150" height="18" role="img" aria-label="ahora ${fmt(t.R,2)} R, normal ${fmt(t.p25,2)} a ${fmt(t.p75,2)}"><line x1="4" x2="146" y1="9" y2="9" stroke="var(--grid)"/><line x1="${X(0)}" x2="${X(0)}" y1="2" y2="16" stroke="var(--axis)"/><rect x="${X(t.p25)}" y="5" width="${X(t.p75)-X(t.p25)}" height="8" rx="2" fill="var(--ink-2)" fill-opacity="0.45"/><line x1="${X(t.p50)}" x2="${X(t.p50)}" y1="4" y2="14" stroke="var(--ink)" stroke-width="2"/><circle cx="${X(t.R)}" cy="9" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/></svg>`; };
+    const orden = G.abiertos.slice().sort((a,b)=>(a.puesto??2)-(b.puesto??2));
+    el.innerHTML = card("Solo información: esto no cierra ni mueve ningún trade", `Compara cada trade abierto con los ${G.n_ref.toLocaleString("es")} trades históricos de v2 (${dia(G.desde).slice(0,4)}-${dia(G.hasta).slice(0,4)}) de su misma familia y a la misma edad.`,
+      `<div class="kpis">
+        ${kpi("por encima de lo normal", cuenta(2), `de ${con.length} trades · lo esperable es 1 de cada 4`)}
+        ${kpi("dentro de lo normal", cuenta(1), "lo esperable es la mitad")}
+        ${kpi("por debajo de lo normal", cuenta(0), "lo esperable es 1 de cada 4")}
+        ${kpi("ahora suman", fmt(suma(sim,"R"),1)+" R", `${sim.length} trades, con su peso`)}
+        ${kpi("trades parecidos terminaron en", fmt(suma(sim,"fin_media"),1)+" R", "suma de sus promedios")}</div>
+       <p class="nota">Sirve para ver si cada trade va como se esperaba. No dice cuándo conviene cerrar: en la historia, retirarse según una probabilidad así no mejoró a v2.
+        Hay ${con.filter(t=>t.s>0).length} LONG y ${con.filter(t=>t.s<0).length} SHORT: los de una misma dirección suben y bajan juntos, así que no cuentan como pruebas separadas.</p>`)
+      + card(`Trades abiertos (${G.abiertos.length})`, "R al cierre de la última vela de 1 h, con las comisiones ya descontadas. Parecidos = misma familia, misma edad, casi la misma ganancia y el stop en el mismo sitio. «En tablas» = entre −0,25 y +0,25 R.",
+        tabla([["#",t=>t.id],["moneda",t=>t.sym,"izq"],["familia",fam,"izq"],["dir",t=>dir(t.s),"izq"],["edad",t=>t.h==null?"—":t.h+" h"],["ahora R",t=>`<b>${fmt(t.R,2)}</b>`],["lo normal R",t=>t.R==null?"—":`${fmt(t.p25,2)} a ${fmt(t.p75,2)}`],
+          ["de −2R a +4R",tira,"izq"],["va",t=>NOM[donde(t)],"izq"],["parecidos",t=>t.n_sim||"—"],["perdieron",t=>t.n_sim?pc(t.p_pierde):"—"],["en tablas",t=>t.n_sim?pc(1-t.p_pierde-t.p_gana):"—"],["ganaron",t=>t.n_sim?`<b>${pc(t.p_gana)}</b>`:"—"],["terminaron en R",t=>t.n_sim?fmt(t.fin_media,2):"—"]], orden)
+        + `<p class="nota">En la barra: gris = lo normal, raya = la mitad de los trades, punto azul = este trade.</p>`)
+      + card("Recorrido de un trade", "Lo normal se calcula con los trades que seguían abiertos a cada edad.",
+        `<div class="filtros"><select id="seg-t" aria-label="Trade">${orden.filter(t=>t.R!=null).map(t=>`<option value="${t.id}">#${t.id} · ${t.sym} · ${fam(t)} · ${fmt(t.R,2)} R</option>`).join("")}</select></div>
+         <div class="grafico" id="g-seg"></div><div class="leyenda"><span><i style="background:var(--s1)"></i>este trade</span><span><i style="background:var(--ink-2);opacity:.4"></i>la mitad central de su familia</span><span><i style="background:none;border-top:2px dashed var(--ink-2);height:0;width:16px;vertical-align:3px;border-radius:0"></i>el punto medio</span></div>`)
+      + card(`¿Se cumple lo que dice? (${G.cerrados} trades cerrados)`, "Lo que decían los parecidos a cada edad contra el resultado real en Binance. Con pocos trades no prueba nada.",
+        tabla([["a las",x=>x.h+" h"],["trades",x=>x.n],["perdieron: dicho",x=>pc(x.p_pierde)],["real",x=>`<b>${pc(x.pierde)}</b>`],["ganaron: dicho",x=>pc(x.p_gana)],["real",x=>`<b>${pc(x.gana)}</b>`],["R final: dicho",x=>fmt(x.media,2)],["real",x=>`<b>${fmt(x.z,2)}</b>`]], G.cumple));
+    const pinta = () => { const t = G.abiertos.find(x=>String(x.id)===$("#seg-t").value); camino("g-seg", t, t&&G.bandas[t.candidata]); };
+    $("#seg-t").onchange = pinta; GRAF.seguimiento = [pinta];
   },
   componentes(){
     const J = E.juez.componentes, Dz = E.decisiones;
